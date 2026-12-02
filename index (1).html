@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Coffee Bar: Order</title><meta name="viewport" content="width=device-width, initial-scale=1"><script>
+// Sends requests to the Coffee Bar Google script (no Google sign-in involved)
+var API_URL = 'https://script.google.com/macros/s/AKfycbyGNEMCBoh1_lEorxA-N27xU8sAHiJTvW_uBDw4dBWXwoD7YWsZQkVk4reTE2q1bJK_Vg/exec';
+function api(body) {
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify(body), credentials: 'omit', redirect: 'follow' })
+    .then(function (r) { return r.json(); })
+    .then(function (r) { if (!r.ok) throw new Error(r.error || 'Something went wrong.'); return r; });
+}
+window.google = { script: { run: {
+  withSuccessHandler: function (s) {
+    var f = function () {};
+    var o = {
+      withFailureHandler: function (x) { f = x; return o; },
+      getMenu: function () { api({ action: 'menu' }).then(function (r) { s(r.menu); }).catch(f); },
+      placeOrder: function (ord) { api({ action: 'order', order: ord }).then(function (r) { s(r.order); }).catch(f); }
+    };
+    return o;
+  }
+} } };
+</script>
+<style>
+:root{--bg:#faf6f1;--card:#fff;--ink:#2b211c;--muted:#7a6a5e;--line:#e8ddd1;--accent:#8a5a2b;--soft:#f3e7d9;--warn:#fff4d6;--warn-ink:#6b4a00;--venmo:#008cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:17px;line-height:1.4}
+.wrap{max-width:520px;margin:0 auto;padding:18px 16px 40px}
+header{text-align:center;margin:6px 0 14px}
+header h1{margin:0;font-size:30px}
+header .church{color:var(--muted);font-size:16px;margin-top:2px}
+.supplies{background:var(--warn);color:var(--warn-ink);border:2px solid #f0c75e;border-radius:14px;padding:12px 14px;text-align:center;margin-bottom:14px}
+.supplies .big{font-size:22px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+.supplies .small{font-size:14px;margin-top:2px}
+.supplies .out{font-size:14px;margin-top:6px;font-weight:700}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.sec h2{font-size:16px;margin:0 0 10px}
+.req{color:#b3261e;font-weight:400;font-size:13px}
+input[type=text],textarea{width:100%;font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:70px;resize:vertical}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{border:2px solid var(--line);border-radius:12px;padding:12px;background:#fff;font:inherit;font-size:16px;color:var(--ink);text-align:left;cursor:pointer;min-height:52px}
+.opt.sel{border-color:var(--accent);background:var(--soft);font-weight:700}
+.opt.sel::after{content:" ✓";color:var(--accent)}
+.hint{color:var(--muted);font-size:13px;margin:-4px 0 8px}
+.primary{width:100%;font:inherit;font-size:19px;font-weight:700;border:0;border-radius:14px;padding:16px;background:var(--accent);color:#fff;cursor:pointer;margin-top:6px}
+.primary:disabled{opacity:.6}
+.error{display:none;background:#fde8e6;color:#8c1d18;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:15px}
+.paused{text-align:center;padding:26px 16px;font-size:18px}
+#thanks{display:none;text-align:center}
+.big-icon{font-size:46px;margin-top:8px}
+#thanks h2{font-size:26px;margin:6px 0}
+.num{display:inline-block;background:var(--soft);border-radius:12px;padding:6px 16px;font-size:19px;font-weight:700;margin:6px 0 10px}
+.donate{background:#fff;border:2px solid var(--venmo);border-radius:16px;padding:18px 16px;margin:18px 0}
+.donate h3{margin:0 0 4px;font-size:21px}
+.donate p{margin:0 0 14px;color:var(--muted);font-size:15px}
+.venmo{display:block;text-decoration:none;background:var(--venmo);color:#fff;font-weight:800;font-size:20px;border-radius:14px;padding:16px}
+.venmo small{display:block;font-weight:500;font-size:14px;opacity:.9;margin-top:2px}
+.qr{margin-top:14px;color:var(--muted);font-size:13px}
+.qr img{width:150px;height:150px;display:block;margin:6px auto 0}
+.secondary{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:12px;padding:12px 18px;cursor:pointer}
+</style></head>
+<body><div class="wrap">
+<header><h1>☕ Coffee Bar ☕</h1><div class="church" id="church"></div></header>
+
+<div id="orderView">
+  <div class="supplies"><div class="big" id="supTitle"></div><div class="small" id="supNote"></div><div class="out" id="soldOut"></div></div>
+  <div class="sec paused" id="pausedBox" style="display:none"></div>
+  <div id="form">
+    <div class="sec">
+      <h2>Your first name <span class="req">*</span></h2>
+      <input type="text" id="name" maxlength="40" autocomplete="given-name" placeholder="First name">
+      <h2 style="margin-top:14px">How can we spot you?</h2>
+      <div class="hint">For example, "blue sweater" or "back table"</div>
+      <input type="text" id="spot" maxlength="80">
+    </div>
+    <div class="sec"><h2>Drink <span class="req">*</span></h2><div class="grid" data-group="drink" id="drinks"></div></div>
+    <div id="options"></div>
+    <div class="sec">
+      <h2>Anything else?</h2>
+      <div class="hint">Allergies, half-sweet, extra foam…</div>
+      <textarea id="notes" maxlength="300"></textarea>
+    </div>
+    <div class="error" id="err"></div>
+    <button class="primary" id="submitBtn" type="button">Place order</button>
+  </div>
+</div>
+
+<div id="thanks">
+  <div class="big-icon">☕</div>
+  <h2 id="tyName"></h2>
+  <div class="num" id="tyNum"></div>
+  <div>We'll call your name, and it will show on the pickup screen, when your drink is ready.</div>
+  <div class="donate" id="donateBox">
+    <h3 id="donTitle"></h3>
+    <p id="donNote"></p>
+    <a class="venmo" id="venmoBtn" target="_blank" rel="noopener">Donate with Venmo<small id="venmoHandle"></small></a>
+    <div class="qr">Ordering on someone else's phone? Scan to donate:<img id="venmoQr" alt="Venmo QR code"></div>
+  </div>
+  <button class="secondary" id="againBtn" type="button">Order another drink</button>
+</div>
+</div>
+
+<script>
+var D = {"church": "St. Ephraim's Orthodox Church", "suppliesTitle": "While supplies last", "suppliesNote": "When something sells out, it comes off the menu.", "pausedMessage": "We have paused orders for a few minutes so we can catch up. Please try again shortly. Thank you for your patience!", "donationTitle": "Help Support the Coffee Service", "donationNote": "All proceeds go to the church. Thank you for supporting our parish!", "venmoUser": "jdollarsigns", "venmoUrl": "https://venmo.com/u/jdollarsigns", "venmoQr": "https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=10&data=https%3A%2F%2Fvenmo.com%2Fu%2Fjdollarsigns", "teaDrink": "Earl Grey Tea", "menu": {"loading": true, "accepting": true, "drinks": [], "milks": [], "teaMilks": [], "flavors": [], "extras": [], "shotSizes": [], "soldOut": []}};
+var M = D.menu;
+var st = { drink: null, milk: null, flavors: [], extras: [], tea: null, size: null };
+var GROUPS = {};
+var sending = false;
+var $ = function (id) { return document.getElementById(id); };
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function errMsg(e) { return String((e && e.message) || e || 'Something went wrong.').replace(/^(Error|Exception):\s*/, ''); }
+function showErr(t) { $('err').textContent = t; $('err').style.display = t ? 'block' : 'none'; }
+
+$('church').textContent = D.church;
+$('supTitle').textContent = D.suppliesTitle;
+$('supNote').textContent = D.suppliesNote;
+$('donTitle').textContent = '💛 ' + D.donationTitle;
+$('donNote').textContent = D.donationNote;
+if (D.venmoUrl) {
+  $('venmoBtn').href = D.venmoUrl;
+  $('venmoHandle').textContent = '@' + D.venmoUser;
+  $('venmoQr').src = D.venmoQr;
+} else {
+  $('donateBox').style.display = 'none';
+}
+try { $('name').value = localStorage.getItem('cbName') || ''; $('spot').value = localStorage.getItem('cbSpot') || ''; } catch (e) {}
+
+function typeOf(name) {
+  for (var i = 0; i < M.drinks.length; i++) if (M.drinks[i].name === name) return M.drinks[i].type;
+  return null;
+}
+function group(id, list, key, multi, required, labelFn) {
+  GROUPS[id] = { list: list, key: key, multi: multi, required: required };
+  return list.map(function (v, i) {
+    var cur = st[key];
+    var sel = multi ? cur.indexOf(v) >= 0 : cur === v;
+    return '<button type="button" class="opt' + (sel ? ' sel' : '') + '" data-i="' + i + '">' + esc(labelFn ? labelFn(v) : v) + '</button>';
+  }).join('');
+}
+function section(title, required, hint, gridHtml, id) {
+  return '<div class="sec"><h2>' + esc(title) + (required ? ' <span class="req">*</span>' : '') + '</h2>' +
+         (hint ? '<div class="hint">' + esc(hint) + '</div>' : '') +
+         '<div class="grid" data-group="' + id + '">' + gridHtml + '</div></div>';
+}
+
+function render() {
+  $('soldOut').textContent = M.soldOut.length ? '❌ Sold out right now: ' + M.soldOut.join(', ') : '';
+  var closed = !M.accepting ? D.pausedMessage : (!M.drinks.length ? (M.loading ? 'Loading the menu…' : 'Everything is sold out for today. Thank you so much!') : '');
+  $('pausedBox').textContent = closed;
+  $('pausedBox').style.display = closed ? 'block' : 'none';
+  $('form').style.display = closed ? 'none' : 'block';
+  if (closed) return;
+
+  if (st.drink && !typeOf(st.drink)) st.drink = null;   // it sold out
+  GROUPS = {};
+  $('drinks').innerHTML = group('drink', M.drinks.map(function (d) { return d.name; }), 'drink', false, true);
+
+  var t = typeOf(st.drink), h = '';
+  // drop choices that sold out since they were picked
+  var milkList = t === 'coffee' ? M.milks : M.teaMilks;
+  if (st.milk && milkList.indexOf(st.milk) < 0) st.milk = null;
+  if (st.tea && st.tea !== 'plain' && M.teaMilks.indexOf(st.tea) < 0) st.tea = null;
+  st.flavors = st.flavors.filter(function (f) { return M.flavors.indexOf(f) >= 0; });
+  st.extras = st.extras.filter(function (f) { return M.extras.indexOf(f) >= 0; });
+  if (t === 'coffee') {
+    h += section('Milk', false, '', group('milk', M.milks, 'milk', false, false), 'milk');
+    if (M.flavors.length) h += section('Flavors', false, 'Pick any', group('flavors', M.flavors, 'flavors', true, false), 'flavors');
+    if (M.extras.length) h += section('Extras', false, '', group('extras', M.extras, 'extras', true, false), 'extras');
+  } else if (t === 'tea') {
+    h += section('How would you like your Earl Grey?', true, '',
+      group('tea', ['plain'].concat(M.teaMilks), 'tea', false, true, function (v) {
+        return v === 'plain' ? 'Plain Earl Grey tea' : 'London Fog with ' + v.toLowerCase() + ' milk';
+      }), 'tea');
+  } else if (t === 'milkOnly') {
+    h += section('Which milk for your ' + st.drink.toLowerCase() + '?', true, '', group('milk', M.teaMilks, 'milk', false, true), 'milk');
+  } else if (t === 'shot') {
+    h += section('Single or double?', true, '', group('size', M.shotSizes, 'size', false, true), 'size');
+  }
+  $('options').innerHTML = h;
+}
+
+document.addEventListener('click', function (e) {
+  var b = e.target.closest ? e.target.closest('.opt') : null;
+  if (!b) return;
+  var id = b.parentNode.getAttribute('data-group');
+  var g = GROUPS[id];
+  if (!g) return;
+  var v = g.list[Number(b.getAttribute('data-i'))];
+  if (g.multi) {
+    var arr = st[g.key], at = arr.indexOf(v);
+    if (at >= 0) arr.splice(at, 1); else arr.push(v);
+  } else {
+    st[g.key] = (st[g.key] === v && !g.required) ? null : v;
+  }
+  if (id === 'drink') { st.milk = null; st.flavors = []; st.extras = []; st.tea = null; st.size = null; }
+  showErr('');
+  render();
+});
+
+function problem() {
+  if (!$('name').value.trim()) return 'Please enter your first name.';
+  if (!st.drink) return 'Please choose a drink.';
+  var t = typeOf(st.drink);
+  if (t === 'tea' && !st.tea) return 'Please choose plain Earl Grey or a London Fog milk.';
+  if (t === 'milkOnly' && !st.milk) return 'Please choose a milk.';
+  if (t === 'shot' && !st.size) return 'Please choose single or double.';
+  return '';
+}
+
+function refreshMenu() {
+  google.script.run.withSuccessHandler(function (m) { M = m; render(); })
+    .withFailureHandler(function () {
+      if (M.loading) { $('pausedBox').textContent = "Couldn't load the menu. Please refresh this page, or order at the coffee bar."; }
+    }).getMenu();
+}
+
+$('submitBtn').onclick = function () {
+  if (sending) return;
+  var p = problem();
+  if (p) { showErr(p); return; }
+  sending = true;
+  var btn = this;
+  btn.disabled = true; btn.textContent = 'Placing your order…'; showErr('');
+  try { localStorage.setItem('cbName', $('name').value.trim()); localStorage.setItem('cbSpot', $('spot').value.trim()); } catch (e) {}
+  google.script.run
+    .withSuccessHandler(function (r) {
+      sending = false; btn.disabled = false; btn.textContent = 'Place order';
+      $('tyName').textContent = 'Thank you, ' + r.name + '!';
+      $('tyNum').textContent = 'Order #' + r.num + ' · ' + r.drink;
+      $('orderView').style.display = 'none';
+      $('thanks').style.display = 'block';
+      window.scrollTo(0, 0);
+    })
+    .withFailureHandler(function (e) {
+      sending = false; btn.disabled = false; btn.textContent = 'Place order';
+      showErr(errMsg(e));
+      refreshMenu();
+    })
+    .placeOrder({
+      name: $('name').value, spot: $('spot').value, notes: $('notes').value,
+      drink: st.drink, milk: st.milk, flavors: st.flavors, extras: st.extras, tea: st.tea, size: st.size
+    });
+};
+
+$('againBtn').onclick = function () {
+  st = { drink: null, milk: null, flavors: [], extras: [], tea: null, size: null };
+  $('notes').value = '';
+  $('thanks').style.display = 'none';
+  $('orderView').style.display = 'block';
+  window.scrollTo(0, 0);
+  refreshMenu();
+};
+
+render();
+refreshMenu();
+setInterval(function () { if ($('orderView').style.display !== 'none' && !sending) refreshMenu(); }, 60000);
+</script>
+</body></html>
